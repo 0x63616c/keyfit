@@ -42,7 +42,7 @@ struct AdjustKeysView: View {
                         vm.undo()
                     }
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(vm.canUndo ? .primary : .secondary.opacity(0.45))
+                    .foregroundStyle(vm.canUndo ? Color.primary : Color.secondary.opacity(0.45))
                     .disabled(!vm.canUndo)
 
                     Spacer()

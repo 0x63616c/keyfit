@@ -65,6 +65,9 @@ public final class AdaptiveKeyboardUIView: UIView {
         isOpaque = false
         contentMode = .redraw
         backgroundColor = .clear
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.setNeedsDisplay()
+        }
     }
 
     @available(*, unavailable)
@@ -79,11 +82,6 @@ public final class AdaptiveKeyboardUIView: UIView {
     public override func layoutSubviews() {
         super.layoutSubviews()
         recomputeKeys()
-    }
-
-    public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        setNeedsDisplay()
     }
 
     public func recomputeKeys() {
@@ -167,7 +165,7 @@ public final class AdaptiveKeyboardUIView: UIView {
                 ctx.addPath(path)
                 let strokeAlpha: CGFloat = (isPressed || isShiftActive) ? 0.35 : 0.16
                 ctx.setStrokeColor(UIColor(white: 1.0, alpha: strokeAlpha).cgColor)
-                ctx.setLineWidth(1.0 / max(1.0, UIScreen.main.scale) * 1.5)
+                ctx.setLineWidth(1.0 / max(1.0, traitCollection.displayScale) * 1.5)
                 ctx.strokePath()
             } else {
                 // Light mode: crisp white keys with subtle drop shadow (matches frame_09 & frame_16).
