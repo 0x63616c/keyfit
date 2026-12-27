@@ -25,6 +25,8 @@ struct AdjustKeysView: View {
                 // Interactive morphed QWERTY preview
                 interactiveKeyboardPreview
                     .frame(height: 196)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("adjustKeyboard")
                     .padding(10)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)

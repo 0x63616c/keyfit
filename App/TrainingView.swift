@@ -171,6 +171,8 @@ struct TrainingView: View {
                 }
                 .frame(height: 172)
                 .padding(.horizontal, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("blindTapFrame")
 
                 // Decorative standard bottom row matching keyboard proportions
                 HStack(spacing: 6) {

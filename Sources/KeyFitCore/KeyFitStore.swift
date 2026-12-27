@@ -32,4 +32,8 @@ public final class KeyFitStore {
         guard let data = try? encoder.encode(state) else { return }
         defaults.set(data, forKey: Self.stateKey)
     }
+
+    public func reset() {
+        defaults.removeObject(forKey: Self.stateKey)
+    }
 }

@@ -65,6 +65,9 @@ public final class AdaptiveKeyboardUIView: UIView {
         isOpaque = false
         contentMode = .redraw
         backgroundColor = .clear
+        isAccessibilityElement = true
+        accessibilityIdentifier = "adaptiveKeyboard"
+        accessibilityLabel = "Adaptive keyboard"
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.setNeedsDisplay()
         }

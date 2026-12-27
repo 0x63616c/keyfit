@@ -9,6 +9,10 @@ final class KeyFitViewModel: ObservableObject {
     private let store = KeyFitStore()
 
     init() {
+        if ProcessInfo.processInfo.arguments.contains("-keyfit-demo-reset") {
+            store.reset()
+            UserDefaults.standard.removeObject(forKey: "co.worldwidewebb.keyfit.state.v1")
+        }
         self.state = store.load()
     }
 

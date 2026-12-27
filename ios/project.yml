@@ -84,13 +84,32 @@ targets:
         Debug:
           SWIFT_OPTIMIZATION_LEVEL: "-Onone"
 
+  KeyFitUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: KeyFit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.worldwidewebb.keyfit.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KeyFit
+        CODE_SIGNING_ALLOWED: NO
+
 schemes:
   KeyFit:
     build:
       targets:
         KeyFit: all
         KeyFitKeyboard: all
+        KeyFitUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - KeyFitUITests
     archive:
       config: Release
