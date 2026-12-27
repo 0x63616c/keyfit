@@ -1,0 +1,143 @@
+default_platform(:ios)
+
+BUNDLE_ID = "co.worldwidewebb.keyfit"
+EXT_BUNDLE_ID = "co.worldwidewebb.keyfit.keyboard"
+APP_GROUP_ID = "group.co.worldwidewebb.keyfit"
+APP_NAME = "KeyFit"
+SKU = "keyfit-001"
+GROUP = "Me"
+
+def summary(line)
+  UI.message(line)
+  path = ENV["GITHUB_STEP_SUMMARY"]
+  File.open(path, "a") { |f| f.puts(line) } if path
+end
+
+def marketing_version
+  File.read(File.expand_path("../ios/project.yml", __dir__))[/MARKETING_VERSION:\s*"([^"]+)"/, 1]
+end
+
+private_lane :api_key do
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_content: ENV.fetch("ASC_KEY_CONTENT")
+  )
+end
+
+def revoke_leftover_ci_certificates
+  return if ENV["ASC_KEY_PATH"].to_s.empty?
+  stale = Spaceship::ConnectAPI::Certificate.all.select do |c|
+    c.certificate_type == "DEVELOPMENT" && c.display_name == "Created via API"
+  end
+  stale.each(&:delete!)
+  UI.message("Revoked #{stale.size} leftover CI development certificate(s)") unless stale.empty?
+end
+
+def ensure_group(app)
+  group = app.get_beta_groups.find { |g| g.name == GROUP }
+  unless group
+    client = Spaceship::ConnectAPI.client.test_flight_request_client
+    group = client.post("v1/betaGroups", {
+      data: {
+        type: "betaGroups",
+        attributes: { name: GROUP, isInternalGroup: true, hasAccessToAllBuilds: true },
+        relationships: { app: { data: { type: "apps", id: app.id } } }
+      }
+    }).to_models.first
+    summary("- Created internal TestFlight group `#{GROUP}`")
+  end
+  begin
+    users = Spaceship::ConnectAPI::User.all.select { |u| (Array(u.roles) & ["ACCOUNT_HOLDER", "ADMIN"]).any? }
+    users.each do |u|
+      email = u.email.to_s.empty? ? u.username : u.email
+      next if email.to_s.empty?
+      next if Spaceship::ConnectAPI::BetaTester.all(filter: { email: email, betaGroups: group.id }).any?
+      existing = Spaceship::ConnectAPI::BetaTester.find(email: email)
+      if existing
+        group.add_beta_testers(beta_tester_ids: [existing.id])
+      else
+        Spaceship::ConnectAPI.client.post_beta_tester_assignment(
+          beta_group_ids: [group.id],
+          attributes: { email: email, firstName: u.first_name, lastName: u.last_name }
+        )
+      end
+      summary("- Added internal tester to `#{GROUP}`")
+    end
+  rescue StandardError
+    summary("- Could not sync internal testers")
+  end
+  group
+end
+
+platform :ios do
+  desc "Verify bundle IDs, App Store Connect record, and TestFlight group"
+  lane :setup do
+    api_key
+    summary("## App Store Connect setup")
+    [
+      [BUNDLE_ID, APP_NAME],
+      [EXT_BUNDLE_ID, "#{APP_NAME} Keyboard"]
+    ].each do |bid, name|
+      existing = Spaceship::ConnectAPI::BundleId.find(bid)
+      if existing
+        summary("- Bundle ID `#{bid}` already registered")
+      else
+        Spaceship::ConnectAPI::BundleId.create(name: name, platform: "IOS", identifier: bid)
+        summary("- Registered bundle ID `#{bid}`")
+      end
+    end
+
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    if app
+      summary("- App record: **#{app.name}**, Apple ID `#{app.id}`, SKU `#{app.sku}`")
+      ensure_group(app)
+    else
+      summary("- **No App Store Connect app record yet.** Create it in App Store Connect > Apps > + > New App: name `#{APP_NAME}`, bundle ID `#{BUNDLE_ID}`, SKU `#{SKU}`, Primary Language English (U.S.).")
+    end
+  end
+
+  desc "Archive, sign, and upload to TestFlight"
+  lane :beta do |options|
+    api_key
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("No App Store Connect app record for #{BUNDLE_ID}. Create it in App Store Connect first.") unless app
+    version = marketing_version
+    build = Time.now.utc.strftime("%Y%m%d%H%M").to_i
+    latest = latest_testflight_build_number(app_identifier: BUNDLE_ID, initial_build_number: 0).to_i
+    build = latest + 1 if build <= latest
+    revoke_leftover_ci_certificates
+    sh("../ios/ios.sh", "archive", build.to_s)
+    ipa = Dir[File.expand_path("../ios/build/export/*.ipa", __dir__)].first
+    UI.user_error!("No .ipa exported") unless ipa
+    upload_to_testflight(
+      ipa: ipa,
+      app_identifier: BUNDLE_ID,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false,
+      changelog: options[:changelog] || "KeyFit #{version} (#{build})"
+    )
+    summary("## TestFlight\n- Uploaded **#{version} (#{build})** for `#{BUNDLE_ID}`")
+    ensure_group(app)
+  end
+
+  desc "Check latest TestFlight build processing status"
+  lane :status do |options|
+    api_key
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("No app record") unless app
+    wait = options[:wait].to_i
+    deadline = Time.now + wait
+    loop do
+      builds = Spaceship::ConnectAPI::Build.all(app_id: app.id, sort: "-uploadedDate", limit: 5)
+      latest = builds.first
+      done = latest && latest.processing_state != "PROCESSING"
+      if done || Time.now >= deadline
+        summary("## TestFlight builds")
+        builds.each { |b| summary("- #{b.app_version} (#{b.version}): #{b.processing_state}, uploaded #{b.uploaded_date}") }
+        break
+      end
+      sleep 30
+    end
+  end
+end

@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+.swiftpm/
+ios/build/
+ios/KeyFit.xcodeproj/
+fastlane/.env
+fastlane/report.xml
+*.ipa
+*.dSYM.zip

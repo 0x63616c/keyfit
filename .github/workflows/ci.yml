@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test
+
+  ios:
+    name: iOS build & tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Core tests (macOS)
+        run: swift test
+      - name: Generate Xcode project
+        run: ios/ios.sh project
+      - name: Device build (unsigned, App + Keyboard Extension)
+        timeout-minutes: 20
+        run: |
+          cd ios
+          xcodebuild -project KeyFit.xcodeproj -scheme KeyFit -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
