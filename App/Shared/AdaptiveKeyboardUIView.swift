@@ -71,14 +71,17 @@ public final class AdaptiveKeyboardUIView: UIView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.setNeedsDisplay()
         }
+        #if DEBUG
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleDemoKey(_:)),
             name: Notification.Name("keyfit.demo.key"),
             object: nil
         )
+        #endif
     }
 
+    #if DEBUG
     @objc private func handleDemoKey(_ note: Notification) {
         guard window != nil, let token = note.object as? String else { return }
         let key: ComputedKey?
@@ -116,6 +119,8 @@ public final class AdaptiveKeyboardUIView: UIView {
         }
     }
 
+    #endif
+
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -128,9 +133,11 @@ public final class AdaptiveKeyboardUIView: UIView {
     public override func layoutSubviews() {
         super.layoutSubviews()
         recomputeKeys()
+        #if DEBUG
         if window != nil {
             NotificationCenter.default.post(name: Notification.Name("keyfit.demo.ready"), object: "keyboard")
         }
+        #endif
     }
 
     public func recomputeKeys() {

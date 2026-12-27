@@ -176,7 +176,7 @@ struct HomeView: View {
                         }
                     }
                     .toggleStyle(.switch)
-                    .tint(.primary)
+                    .tint(.keyFitSwitchTint)
                 }
             }
             .padding(.horizontal, 16)
@@ -239,7 +239,7 @@ struct SetupGuideSheet: View {
                         get: { vm.state.hapticsEnabled },
                         set: { vm.setHaptics($0) }
                     ))
-                    .tint(.primary)
+                    .tint(.keyFitSwitchTint)
                 }
 
                 Section {

@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import KeyFitCore
 
@@ -171,3 +172,4 @@ enum DemoPlayback {
         try? value.write(to: url, atomically: true, encoding: .utf8)
     }
 }
+#endif

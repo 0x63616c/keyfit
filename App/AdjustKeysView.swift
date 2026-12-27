@@ -147,6 +147,7 @@ struct AdjustKeysView: View {
             .padding(.bottom, 28)
         }
         .background(colorScheme == .dark ? Color.black : Color.white)
+        #if DEBUG
         .onAppear { DemoPlayback.ready.insert("adjust") }
         .onReceive(NotificationCenter.default.publisher(for: .keyfitDemoAdjust)) { note in
             if let letter = note.userInfo?["select"] as? String {
@@ -173,6 +174,7 @@ struct AdjustKeysView: View {
                 draggingLetter = letter
             }
         }
+        #endif
     }
 
     private var interactiveKeyboardPreview: some View {

@@ -53,10 +53,12 @@ struct TrainingView: View {
             }
         }
         .background(colorScheme == .dark ? Color.black : Color.white)
+        #if DEBUG
         .onAppear {
             NotificationCenter.default.post(name: .keyfitDemoReady, object: "training")
             DemoPlayback.ready.insert("training")
         }
+        #endif
         .alert("Keyboard training", isPresented: $showHelp) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -185,6 +187,7 @@ struct TrainingView: View {
                             .onChange(of: proxy.size) { _, size in demoFrameSize = size }
                     }
                 )
+                #if DEBUG
                 .onReceive(NotificationCenter.default.publisher(for: .keyfitDemoTrainingTap)) { note in
                     guard let letter = note.userInfo?["letter"] as? String else { return }
                     let index = note.userInfo?["index"] as? Int ?? 0
@@ -197,6 +200,7 @@ struct TrainingView: View {
                     let point = CGPoint(x: nx * size.width, y: ny * size.height)
                     handleBlindTap(point: point, normalized: Point2D(x: nx, y: ny))
                 }
+                #endif
 
                 // Decorative standard bottom row matching keyboard proportions
                 HStack(spacing: 6) {
@@ -476,6 +480,7 @@ private struct MorphKeyboardPreview: View {
 }
 
 
+#if DEBUG
 private func demoStandardCenter(_ letter: String) -> (x: Double, y: Double) {
     let row0 = Array("qwertyuiop").map(String.init)
     let row1 = Array("asdfghjkl").map(String.init)
@@ -501,3 +506,4 @@ private func demoFingerOffset(letter: String, index: Int) -> (x: Double, y: Doub
     let jitterY = cos(Double(index) * 1.3) * 0.010
     return (side * 0.028 + jitterX, 0.022 + jitterY)
 }
+#endif

@@ -1,4 +1,16 @@
 import SwiftUI
+import UIKit
+
+/// Switch "on" tint that keeps the white thumb visible in both appearances.
+/// `.primary` turns white in Dark Mode, which hides the thumb against the track.
+/// Light: near-black graphite (#1C1C1E). Dark: system gray (#636366).
+extension Color {
+    static let keyFitSwitchTint = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x63 / 255, green: 0x63 / 255, blue: 0x66 / 255, alpha: 1)
+            : UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1)
+    })
+}
 import KeyFitCore
 
 /// Minimalist monochrome geometric logo mark (morphed keycap 'k' silhouette).

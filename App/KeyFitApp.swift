@@ -9,10 +9,12 @@ final class KeyFitViewModel: ObservableObject {
     private let store = KeyFitStore()
 
     init() {
+        #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-keyfit-demo-reset") {
             store.reset()
             UserDefaults.standard.removeObject(forKey: "co.worldwidewebb.keyfit.state.v1")
         }
+        #endif
         self.state = store.load()
     }
 
@@ -134,7 +136,9 @@ struct KeyFitApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(vm)
+                #if DEBUG
                 .onAppear { DemoPlayback.startIfNeeded() }
+                #endif
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         vm.reloadFromStore()
@@ -168,10 +172,12 @@ struct RootTabView: View {
                 .tag(2)
         }
         .tint(.primary)
+        #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .keyfitDemoTab)) { note in
             if let tab = note.object as? Int {
                 selectedTab = tab
             }
         }
+        #endif
     }
 }
