@@ -191,4 +191,61 @@ final class AdaptiveLayoutEngineTests: XCTestCase {
         restored.restoreTrainedPositions()
         XCTAssertEqual(restored.adaptation(for: "a").offsetX, 0.02, accuracy: 1e-6)
     }
+
+    func testBottomRowOmitsGlobeWhenSystemProvidesIt() {
+        let profile = KeyboardProfile.defaultProfiles()[0]
+        let withGlobe = AdaptiveLayoutEngine.computeFullKeyboard(
+            profile: profile, includeGlobe: true, width: 390, height: 216
+        )
+        let withoutGlobe = AdaptiveLayoutEngine.computeFullKeyboard(
+            profile: profile, includeGlobe: false, width: 390, height: 216
+        )
+        XCTAssertTrue(withGlobe.contains { $0.kind == .globe })
+        XCTAssertFalse(withoutGlobe.contains { $0.kind == .globe })
+        XCTAssertEqual(withoutGlobe.filter { $0.row == 3 }.count, 3)
+
+        let spaceWith = withGlobe.first { $0.kind == .space }!.visualPolygon.boundingBox
+        let spaceWithout = withoutGlobe.first { $0.kind == .space }!.visualPolygon.boundingBox
+        XCTAssertGreaterThan(spaceWithout.width, spaceWith.width)
+    }
+
+    func testNativeGuttersAndEdgeInsets() {
+        let profile = KeyboardProfile.defaultProfiles()[0]
+        let width = 390.0
+        let height = 216.0
+        let keys = AdaptiveLayoutEngine.computeFullKeyboard(
+            profile: profile, layer: .numbers, includeGlobe: false, width: width, height: height
+        )
+        let top = keys.filter { $0.row == 0 }.sorted { $0.column < $1.column }
+        let second = keys.filter { $0.row == 1 }.sorted { $0.column < $1.column }
+
+        let horizontalGutter = top[1].visualPolygon.boundingBox.minX - top[0].visualPolygon.boundingBox.maxX
+        XCTAssertEqual(horizontalGutter, 6.0, accuracy: 1.0)
+
+        let verticalGutter = second[0].visualPolygon.boundingBox.minY - top[0].visualPolygon.boundingBox.maxY
+        XCTAssertEqual(verticalGutter, 11.2, accuracy: 1.5)
+        XCTAssertGreaterThan(verticalGutter, horizontalGutter)
+
+        let leftInset = top[0].visualPolygon.boundingBox.minX
+        let rightInset = width - top[top.count - 1].visualPolygon.boundingBox.maxX
+        XCTAssertEqual(leftInset, 3.5, accuracy: 1.0)
+        XCTAssertEqual(rightInset, 3.5, accuracy: 1.0)
+
+        let topInset = top[0].visualPolygon.boundingBox.minY
+        XCTAssertGreaterThanOrEqual(topInset, 6.0)
+        XCTAssertLessThanOrEqual(topInset, 8.5)
+
+        let bottom = keys.filter { $0.row == 3 }
+        let bottomInset = height - bottom.map { $0.visualPolygon.boundingBox.maxY }.max()!
+        XCTAssertLessThanOrEqual(bottomInset, 6.5)
+
+        // Four rows of equal height.
+        let rowHeights = [0, 1, 2, 3].map { r -> Double in
+            let box = keys.first { $0.row == r }!.visualPolygon.boundingBox
+            return box.maxY - box.minY
+        }
+        for h in rowHeights {
+            XCTAssertEqual(h, rowHeights[0], accuracy: 0.5)
+        }
+    }
 }

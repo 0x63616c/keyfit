@@ -1,4 +1,5 @@
 import UIKit
+import CoreText
 import KeyFitCore
 
 public protocol AdaptiveKeyboardDelegate: AnyObject {
@@ -150,117 +151,154 @@ public final class AdaptiveKeyboardUIView: UIView {
             includeGlobe: includeGlobe,
             width: Double(bounds.width),
             height: Double(bounds.height),
-            horizontalPadding: 4.0,
-            verticalPadding: 4.0
+            horizontalPadding: AdaptiveLayoutEngine.sideInset,
+            topPadding: AdaptiveLayoutEngine.topInset,
+            bottomPadding: AdaptiveLayoutEngine.bottomInset
         )
         setNeedsDisplay()
     }
 
     // MARK: - Drawing
 
+    /// Return key appearance, driven by the host field's `returnKeyType`.
+    public enum ReturnKeyStyle: Equatable, Sendable {
+        case standard   // "return"
+        case next
+        case send
+        case search
+        case go
+        case done
+        case join
+        case route
+        case emergencyCall
+        case continueAction
+
+        public init(_ type: UIReturnKeyType) {
+            switch type {
+            case .go: self = .go
+            case .google, .yahoo, .search: self = .search
+            case .send: self = .send
+            case .done: self = .done
+            case .next: self = .next
+            case .join: self = .join
+            case .route: self = .route
+            case .emergencyCall: self = .emergencyCall
+            case .`continue`: self = .continueAction
+            default: self = .standard
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .standard: return "return"
+            case .next: return "next"
+            case .send: return "send"
+            case .search: return "search"
+            case .go: return "go"
+            case .done: return "done"
+            case .join: return "join"
+            case .route: return "route"
+            case .emergencyCall: return "emergency"
+            case .continueAction: return "continue"
+            }
+        }
+
+        /// Native iOS tints the action return keys blue.
+        var isProminent: Bool {
+            switch self {
+            case .send, .search, .go, .done, .join, .route, .continueAction: return true
+            case .standard, .next, .emergencyCall: return false
+            }
+        }
+    }
+
+    public var returnKeyStyle: ReturnKeyStyle = .standard {
+        didSet {
+            if oldValue != returnKeyStyle { setNeedsDisplay() }
+        }
+    }
+
+    private static let accentBlue = UIColor(red: 0.039, green: 0.518, blue: 1.0, alpha: 1.0) // #0A84FF
+
+    private struct KeyPalette {
+        let character: UIColor
+        let characterPressed: UIColor
+        let functional: UIColor
+        let functionalPressed: UIColor
+        let shiftActive: UIColor
+        let shadow: UIColor
+        let label: UIColor
+        let labelOnLight: UIColor
+    }
+
+    private func palette(isDark: Bool) -> KeyPalette {
+        if isDark {
+            return KeyPalette(
+                character: UIColor(red: 0.263, green: 0.263, blue: 0.275, alpha: 1.0),        // #434346
+                characterPressed: UIColor(red: 0.420, green: 0.420, blue: 0.439, alpha: 1.0), // #6B6B70
+                functional: UIColor(red: 0.149, green: 0.149, blue: 0.161, alpha: 1.0),       // #262629
+                functionalPressed: UIColor(red: 0.263, green: 0.263, blue: 0.275, alpha: 1.0),
+                shiftActive: UIColor(white: 0.92, alpha: 1.0),
+                shadow: UIColor(white: 0.0, alpha: 0.45),
+                label: UIColor(white: 1.0, alpha: 1.0),
+                labelOnLight: UIColor(white: 0.0, alpha: 1.0)
+            )
+        }
+        return KeyPalette(
+            character: .white,
+            characterPressed: UIColor(red: 0.675, green: 0.702, blue: 0.745, alpha: 1.0),     // #ACB3BE
+            functional: UIColor(red: 0.675, green: 0.702, blue: 0.745, alpha: 1.0),          // #ACB3BE
+            functionalPressed: .white,
+            shiftActive: .white,
+            shadow: UIColor(white: 0.0, alpha: 0.22),
+            label: UIColor(white: 0.0, alpha: 1.0),
+            labelOnLight: UIColor(white: 0.0, alpha: 1.0)
+        )
+    }
+
     public override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         let isDark = traitCollection.userInterfaceStyle == .dark
+        let colors = palette(isDark: isDark)
 
-        // Monochromatic background matching reference frames
-        let bgColor = isDark
-            ? UIColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
-            : UIColor(red: 0.925, green: 0.929, blue: 0.937, alpha: 1.0)
-        bgColor.setFill()
-        ctx.fill(rect)
+        // Transparent: the system keyboard sheet (rounded, translucent) shows through.
+        ctx.clear(rect)
 
-        let cornerRadius: CGFloat = min(9.5, max(5.5, bounds.height * 0.038))
+        // Native iOS key corners are ~5–6 pt on modern iPhones.
+        let cornerRadius: CGFloat = min(6.0, max(5.0, bounds.height * 0.026))
 
         for key in computedKeys {
             let isPressed = pressedKeyIDs.contains(key.id)
             let isSpecial = isSpecialKey(key.kind)
             let isShiftActive = (key.kind == .shift && shiftState != .off)
+            let isProminentReturn = key.kind == .returnKey && returnKeyStyle.isProminent
 
             let cgPoints = key.visualPolygon.vertices.map { CGPoint(x: $0.x, y: $0.y) }
             let path = Self.roundedPolygonPath(points: cgPoints, cornerRadius: cornerRadius)
 
-            ctx.saveGState()
-
-            if isDark {
-                // Dark mode: #1C1C1E charcoal keys with crisp subtle 1px top/edge highlight bezel;
-                // solid light fill + black text when pressed (matches frame_18.png).
-                let fillColor: UIColor
-                if isPressed || isShiftActive {
-                    fillColor = UIColor(white: 0.88, alpha: 1.0)
-                } else if isSpecial {
-                    fillColor = UIColor(white: 0.14, alpha: 1.0)
-                } else {
-                    fillColor = UIColor(white: 0.125, alpha: 1.0)
-                }
-                ctx.addPath(path)
-                ctx.setFillColor(fillColor.cgColor)
-                ctx.fillPath()
-
-                // Subtle top-to-bottom sheen on unpressed dark keys
-                if !isPressed && !isShiftActive {
-                    ctx.saveGState()
-                    ctx.addPath(path)
-                    ctx.clip()
-                    let box = path.boundingBox
-                    let colors = [
-                        UIColor(white: 1.0, alpha: 0.06).cgColor,
-                        UIColor(white: 0.0, alpha: 0.08).cgColor,
-                    ] as CFArray
-                    if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-                        ctx.drawLinearGradient(
-                            grad,
-                            start: CGPoint(x: box.midX, y: box.minY),
-                            end: CGPoint(x: box.midX, y: box.maxY),
-                            options: []
-                        )
-                    }
-                    ctx.restoreGState()
-                }
-
-                // Crisp 1px bezel highlight
-                ctx.addPath(path)
-                let strokeAlpha: CGFloat = (isPressed || isShiftActive) ? 0.35 : 0.16
-                ctx.setStrokeColor(UIColor(white: 1.0, alpha: strokeAlpha).cgColor)
-                ctx.setLineWidth(1.0 / max(1.0, traitCollection.displayScale) * 1.5)
-                ctx.strokePath()
+            let fill: UIColor
+            var labelColor = colors.label
+            if isProminentReturn {
+                fill = isPressed ? Self.accentBlue.withAlphaComponent(0.75) : Self.accentBlue
+                labelColor = .white
+            } else if isShiftActive {
+                fill = isPressed ? colors.characterPressed : colors.shiftActive
+                labelColor = isDark && !isPressed ? colors.labelOnLight : colors.label
+            } else if isSpecial {
+                fill = isPressed ? colors.functionalPressed : colors.functional
             } else {
-                // Light mode: crisp white keys with subtle drop shadow (matches frame_09 & frame_16).
-                let fillColor: UIColor
-                if isPressed || isShiftActive {
-                    fillColor = UIColor(white: 0.82, alpha: 1.0)
-                } else if isSpecial {
-                    fillColor = UIColor(white: 0.96, alpha: 1.0)
-                } else {
-                    fillColor = UIColor.white
-                }
-
-                ctx.setShadow(
-                    offset: CGSize(width: 0, height: 1.0),
-                    blur: 1.5,
-                    color: UIColor(white: 0.0, alpha: 0.16).cgColor
-                )
-                ctx.addPath(path)
-                ctx.setFillColor(fillColor.cgColor)
-                ctx.fillPath()
-                ctx.setShadow(offset: .zero, blur: 0, color: nil)
-
-                ctx.addPath(path)
-                ctx.setStrokeColor(UIColor(white: 0.0, alpha: 0.06).cgColor)
-                ctx.setLineWidth(0.5)
-                ctx.strokePath()
+                fill = isPressed ? colors.characterPressed : colors.character
             }
 
+            ctx.saveGState()
+            // Subtle 1 pt bottom shadow, no wireframe border.
+            ctx.setShadow(offset: CGSize(width: 0, height: 1.0), blur: 0.5, color: colors.shadow.cgColor)
+            ctx.addPath(path)
+            ctx.setFillColor(fill.cgColor)
+            ctx.fillPath()
             ctx.restoreGState()
 
-            // Key label / SF Symbol
-            let textColor: UIColor
-            if isDark {
-                textColor = (isPressed || isShiftActive) ? .black : UIColor(white: 0.95, alpha: 1.0)
-            } else {
-                textColor = UIColor(white: 0.08, alpha: 1.0)
-            }
-
-            drawContent(for: key, color: textColor, in: ctx)
+            drawContent(for: key, color: labelColor, in: ctx)
         }
     }
 
@@ -276,8 +314,6 @@ public final class AdaptiveKeyboardUIView: UIView {
             }
         case .backspace:
             symbolName = "delete.left"
-        case .returnKey:
-            symbolName = "return"
         case .globe:
             symbolName = "globe"
         default:
@@ -285,35 +321,65 @@ public final class AdaptiveKeyboardUIView: UIView {
         }
 
         if let symbolName {
-            let pointSize: CGFloat = min(20, max(15, bounds.height * 0.075))
+            let pointSize: CGFloat = min(21, max(16, bounds.height * 0.085))
             let cfg = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
             if let img = UIImage(systemName: symbolName, withConfiguration: cfg)?.withTintColor(color, renderingMode: .alwaysOriginal) {
                 let sz = img.size
+                // SF Symbol images carry padding; center on the image box, which is optically centred.
                 let drawRect = CGRect(x: center.x - sz.width * 0.5, y: center.y - sz.height * 0.5, width: sz.width, height: sz.height)
                 img.draw(in: drawRect)
             }
             return
         }
 
+        let text: String
         let fontSize: CGFloat
         let weight: UIFont.Weight
         switch key.kind {
+        case .returnKey:
+            text = returnKeyStyle.label
+            fontSize = min(16.5, max(14.0, bounds.height * 0.072))
+            weight = .regular
         case .space, .modeNumbers, .modeLetters, .modeSymbols:
-            fontSize = min(15.5, max(12.5, bounds.height * 0.062))
+            text = key.label
+            fontSize = min(16.0, max(13.0, bounds.height * 0.068))
+            weight = .regular
+        case .character(let ch) where Self.smallPunctuation.contains(ch):
+            // Baseline punctuation (. , ' ") is tiny at letter size; draw it larger so it reads clearly.
+            text = key.label
+            fontSize = min(30.0, max(22.0, bounds.height * 0.125))
             weight = .regular
         default:
-            fontSize = min(22.0, max(16.0, bounds.height * 0.095))
+            text = key.label
+            fontSize = min(25.0, max(18.0, bounds.height * 0.105))
             weight = .regular
         }
 
+        Self.drawOpticallyCentered(text, font: UIFont.systemFont(ofSize: fontSize, weight: weight), color: color, at: center)
+    }
+
+    private static let smallPunctuation: Set<String> = [".", ",", "'", "\"", "\u{2019}", "\u{201C}", "\u{201D}"]
+
+    /// Draws the text so its ink (glyph) bounds are centred on the given point, instead of centring the
+    /// font's line box, which leaves ".", "," low and "'" high.
+    static func drawOpticallyCentered(_ text: String, font: UIFont, color: UIColor, at center: CGPoint) {
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: fontSize, weight: weight),
+            .font: font,
             .foregroundColor: color,
         ]
-        let nsStr = key.label as NSString
-        let size = nsStr.size(withAttributes: attrs)
-        let drawPoint = CGPoint(x: center.x - size.width * 0.5, y: center.y - size.height * 0.5)
-        nsStr.draw(at: drawPoint, withAttributes: attrs)
+        let attributed = NSAttributedString(string: text, attributes: attrs)
+        let line = CTLineCreateWithAttributedString(attributed)
+        // Glyph-path bounds relative to the baseline origin (y up).
+        let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        guard ink.width > 0, ink.height > 0 else {
+            (text as NSString).draw(at: center, withAttributes: attrs)
+            return
+        }
+        // draw(at:) puts the top of the line box at the given point; the baseline sits ascender below it.
+        let baselineY = center.y + ink.midY
+        let originX = center.x - ink.midX
+        let topY = baselineY - font.ascender
+        (text as NSString).draw(at: CGPoint(x: originX, y: topY), withAttributes: attrs)
     }
 
     private func isSpecialKey(_ kind: KeyKind) -> Bool {
@@ -406,11 +472,14 @@ public final class AdaptiveKeyboardUIView: UIView {
             delegate?.keyboardDidInsertText(out)
 
             if layerMode == .letters && key.isAdaptiveLetter {
-                let innerW = max(1, Double(bounds.width) - 8.0)
-                let topH = max(1, (Double(bounds.height) - 8.0) * 0.76)
+                let side = AdaptiveLayoutEngine.sideInset
+                let top = AdaptiveLayoutEngine.topInset
+                let innerW = max(1, Double(bounds.width) - 2 * side)
+                let innerH = max(1, Double(bounds.height) - top - AdaptiveLayoutEngine.bottomInset)
+                let topH = max(1, innerH * AdaptiveLayoutEngine.topZoneFraction)
                 let norm = Point2D(
-                    x: min(1, max(0, (Double(location.x) - 4.0) / innerW)),
-                    y: min(1, max(0, (Double(location.y) - 4.0) / topH))
+                    x: min(1, max(0, (Double(location.x) - side) / innerW)),
+                    y: min(1, max(0, (Double(location.y) - top) / topH))
                 )
                 var updated = profile
                 if typoLearner.recordLetterTap(letter: ch, normalizedPoint: norm, timestamp: now, profile: &updated) {

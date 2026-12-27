@@ -175,6 +175,58 @@ public struct Polygon2D: Codable, Equatable, Hashable, Sendable {
         return insetPoly
     }
 
+    /// Insets a convex polygon inward with independent horizontal and vertical amounts, so the
+    /// gutter between side-by-side keys can differ from the gutter between rows (native iOS uses
+    /// ~6 pt horizontally and ~11 pt vertically).
+    public func inset(horizontal: Double, vertical: Double) -> Polygon2D {
+        guard vertices.count >= 3, horizontal > 0 || vertical > 0 else { return self }
+        if abs(horizontal - vertical) < 1e-9 { return inset(by: horizontal) }
+        let n = vertices.count
+        let cwSign: Double = signedArea >= 0 ? 1.0 : -1.0
+
+        var shiftedLines: [(Point2D, Point2D)] = []
+        shiftedLines.reserveCapacity(n)
+
+        for i in 0..<n {
+            let a = vertices[i]
+            let b = vertices[(i + 1) % n]
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let len = (dx * dx + dy * dy).squareRoot()
+            guard len > 1e-9 else {
+                shiftedLines.append((a, b))
+                continue
+            }
+            let nx = (-dy / len) * cwSign
+            let ny = (dx / len) * cwSign
+            // Move the edge inward by `horizontal` along x and `vertical` along y.
+            let shift = Point2D(x: nx * horizontal, y: ny * vertical)
+            shiftedLines.append((a + shift, b + shift))
+        }
+
+        var result: [Point2D] = []
+        result.reserveCapacity(n)
+        for i in 0..<n {
+            let prev = shiftedLines[(i + n - 1) % n]
+            let curr = shiftedLines[i]
+            if let inter = Self.lineIntersection(prev.0, prev.1, curr.0, curr.1) {
+                result.append(inter)
+            } else {
+                result.append(curr.0)
+            }
+        }
+
+        let insetPoly = Polygon2D(vertices: result)
+        if insetPoly.area <= 1e-6 || (insetPoly.signedArea * signedArea) <= 0 {
+            let c = centroid
+            let shrunk = vertices.map { v in
+                Point2D(x: c.x + (v.x - c.x) * 0.75, y: c.y + (v.y - c.y) * 0.75)
+            }
+            return Polygon2D(vertices: shrunk)
+        }
+        return insetPoly
+    }
+
     public func scaled(width: Double, height: Double, offsetX: Double = 0, offsetY: Double = 0) -> Polygon2D {
         Polygon2D(vertices: vertices.map {
             Point2D(x: $0.x * width + offsetX, y: $0.y * height + offsetY)

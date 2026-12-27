@@ -92,18 +92,19 @@ public enum AdaptiveLayoutEngine {
         includeGlobe: Bool = false,
         width: Double,
         height: Double,
-        horizontalPadding: Double = 4.0,
-        verticalPadding: Double = 4.0
+        horizontalPadding: Double = sideInset,
+        topPadding: Double = topInset,
+        bottomPadding: Double = bottomInset
     ) -> [ComputedKey] {
         guard width > 20, height > 20 else { return [] }
 
         let innerW = max(10, width - 2 * horizontalPadding)
-        let innerH = max(10, height - 2 * verticalPadding)
-        let topZoneH = innerH * 0.76
-        let bottomRowY = verticalPadding + topZoneH
+        let innerH = max(10, height - topPadding - bottomPadding)
+        let topZoneH = innerH * 0.75
+        let bottomRowY = topPadding + topZoneH
         let bottomRowH = innerH - topZoneH
 
-        let halfGap = insetHalfGap(for: profile.keySpacing, width: innerW, height: topZoneH)
+        let gaps = insetGaps(for: profile.keySpacing, width: innerW, height: topZoneH)
 
         var keys: [ComputedKey] = []
         switch layer {
@@ -113,10 +114,11 @@ public enum AdaptiveLayoutEngine {
                 shiftState: shiftState,
                 useAdaptive: useAdaptive,
                 originX: horizontalPadding,
-                originY: verticalPadding,
+                originY: topPadding,
                 width: innerW,
                 height: topZoneH,
-                halfGap: halfGap
+                halfGap: gaps.horizontal,
+                verticalGap: gaps.vertical
             )
             keys.append(contentsOf: letterKeys)
 
@@ -127,10 +129,11 @@ public enum AdaptiveLayoutEngine {
                 row2: numbersRow2,
                 row2Left: (id: "mode_symbols", label: "#+=", kind: .modeSymbols),
                 originX: horizontalPadding,
-                originY: verticalPadding,
+                originY: topPadding,
                 width: innerW,
                 height: topZoneH,
-                halfGap: halfGap
+                halfGap: gaps.horizontal,
+                verticalGap: gaps.vertical
             ))
 
         case .symbols:
@@ -140,10 +143,11 @@ public enum AdaptiveLayoutEngine {
                 row2: symbolsRow2,
                 row2Left: (id: "mode_numbers", label: "123", kind: .modeNumbers),
                 originX: horizontalPadding,
-                originY: verticalPadding,
+                originY: topPadding,
                 width: innerW,
                 height: topZoneH,
-                halfGap: halfGap
+                halfGap: gaps.horizontal,
+                verticalGap: gaps.vertical
             ))
         }
 
@@ -169,8 +173,8 @@ public enum AdaptiveLayoutEngine {
 
         for (col, spec) in bottomSpecs.enumerated() {
             let cell = Polygon2D(vertices: [
-                Point2D(x: spec.startX, y: 0.76),
-                Point2D(x: spec.endX, y: 0.76),
+                Point2D(x: spec.startX, y: 0.75),
+                Point2D(x: spec.endX, y: 0.75),
                 Point2D(x: spec.endX, y: 1.0),
                 Point2D(x: spec.startX, y: 1.0),
             ])
@@ -180,7 +184,7 @@ public enum AdaptiveLayoutEngine {
                 Point2D(x: horizontalPadding + spec.endX * innerW, y: bottomRowY + bottomRowH),
                 Point2D(x: horizontalPadding + spec.startX * innerW, y: bottomRowY + bottomRowH),
             ])
-            let vis = rawPx.inset(by: halfGap)
+            let vis = rawPx.inset(horizontal: gaps.horizontal, vertical: gaps.vertical)
             keys.append(ComputedKey(
                 id: spec.id,
                 label: spec.label,
@@ -207,10 +211,13 @@ public enum AdaptiveLayoutEngine {
         originY: Double = 0,
         width: Double,
         height: Double,
-        halfGap: Double? = nil
+        halfGap: Double? = nil,
+        verticalGap: Double? = nil
     ) -> [ComputedKey] {
         guard width > 10, height > 10 else { return [] }
-        let gap = halfGap ?? insetHalfGap(for: profile.keySpacing, width: width, height: height)
+        let computedGaps = insetGaps(for: profile.keySpacing, width: width, height: height)
+        let gap = halfGap ?? computedGaps.horizontal
+        let vGap = verticalGap ?? (halfGap ?? computedGaps.vertical)
 
         let middleWidth = useAdaptive ? min(1.0, max(0.0, profile.middleRowWidth)) : 0.0
         let row1Inset = 0.05 * (1.0 - middleWidth)
@@ -345,7 +352,7 @@ public enum AdaptiveLayoutEngine {
                 Point2D(x: brX, y: y01Curve(brX)),
                 Point2D(x: blX, y: y01Curve(blX)),
             ])
-            let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(by: gap)
+            let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(horizontal: gap, vertical: vGap)
             result.append(ComputedKey(
                 id: "letter_\(ch)",
                 label: upper ? ch.uppercased() : ch,
@@ -371,7 +378,7 @@ public enum AdaptiveLayoutEngine {
                 Point2D(x: brX, y: y12Curve(brX)),
                 Point2D(x: blX, y: y12Curve(blX)),
             ])
-            let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(by: gap)
+            let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(horizontal: gap, vertical: vGap)
             result.append(ComputedKey(
                 id: "letter_\(ch)",
                 label: upper ? ch.uppercased() : ch,
@@ -402,7 +409,7 @@ public enum AdaptiveLayoutEngine {
                 Point2D(x: brX, y: 1.0),
                 Point2D(x: blX, y: 1.0),
             ])
-            let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(by: gap)
+            let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(horizontal: gap, vertical: vGap)
             result.append(ComputedKey(
                 id: item.id,
                 label: item.label,
@@ -442,12 +449,26 @@ public enum AdaptiveLayoutEngine {
 
     // MARK: - Helpers
 
-    public static func insetHalfGap(for keySpacing: Double, width: Double, height: Double) -> Double {
+    /// Edge insets of the key area inside the keyboard content view (points), matching native iOS.
+    public static let sideInset: Double = 0.5
+    public static let topInset: Double = 2.0
+    public static let bottomInset: Double = 0.0
+    /// Fraction of the inner height used by the top three rows (bottom row gets the rest).
+    public static let topZoneFraction: Double = 0.75
+
+    /// Half-gutters between keys. Native iOS gutters are ~6 pt horizontal and ~11–12 pt vertical.
+    /// The `keySpacing` slider (default 0.35) scales both around those values.
+    public static func insetGaps(for keySpacing: Double, width: Double, height: Double) -> (horizontal: Double, vertical: Double) {
         let clamped = min(1.0, max(0.0, keySpacing))
-        // Scale proportionally to view size (~390pt standard iPhone width -> 1.6pt .. 5.2pt half-gap)
-        let scale = min(width / 380.0, height / 165.0)
-        let baseHalfGap = 1.6 + clamped * 3.4
-        return max(0.8, baseHalfGap * max(0.45, scale))
+        let scale = max(0.8, min(1.15, min(width / 380.0, height / 160.0)))
+        let horizontal = (2.3 + clamped * 2.0) * scale   // default ≈ 3.0 pt -> 6 pt gutter
+        let vertical = (4.4 + clamped * 3.4) * scale     // default ≈ 5.6 pt -> 11 pt gutter
+        return (max(1.0, horizontal), max(1.5, vertical))
+    }
+
+    /// Legacy uniform half-gap (horizontal value).
+    public static func insetHalfGap(for keySpacing: Double, width: Double, height: Double) -> Double {
+        insetGaps(for: keySpacing, width: width, height: height).horizontal
     }
 
     private static func computeGridZone(
@@ -459,7 +480,8 @@ public enum AdaptiveLayoutEngine {
         originY: Double,
         width: Double,
         height: Double,
-        halfGap: Double
+        halfGap: Double,
+        verticalGap: Double
     ) -> [ComputedKey] {
         var keys: [ComputedKey] = []
         let rowH = 1.0 / 3.0
@@ -476,7 +498,7 @@ public enum AdaptiveLayoutEngine {
                     Point2D(x: x1, y: y1),
                     Point2D(x: x0, y: y1),
                 ])
-                let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(by: halfGap)
+                let vis = cell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(horizontal: halfGap, vertical: verticalGap)
                 keys.append(ComputedKey(
                     id: "sym_\(row)_\(i)_\(ch)",
                     label: ch,
@@ -501,7 +523,7 @@ public enum AdaptiveLayoutEngine {
             Point2D(x: 0.145, y: 1.0),
             Point2D(x: 0.0, y: 1.0),
         ])
-        let leftVis = leftCell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(by: halfGap)
+        let leftVis = leftCell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(horizontal: halfGap, vertical: verticalGap)
         keys.append(ComputedKey(
             id: row2Left.id,
             label: row2Left.label,
@@ -522,7 +544,7 @@ public enum AdaptiveLayoutEngine {
             Point2D(x: 1.0, y: 1.0),
             Point2D(x: 0.855, y: 1.0),
         ])
-        let backVis = backCell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(by: halfGap)
+        let backVis = backCell.scaled(width: width, height: height, offsetX: originX, offsetY: originY).inset(horizontal: halfGap, vertical: verticalGap)
         keys.append(ComputedKey(
             id: "key_backspace_sym",
             label: "backspace",
