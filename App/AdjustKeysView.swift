@@ -147,6 +147,32 @@ struct AdjustKeysView: View {
             .padding(.bottom, 28)
         }
         .background(colorScheme == .dark ? Color.black : Color.white)
+        .onAppear { DemoPlayback.ready.insert("adjust") }
+        .onReceive(NotificationCenter.default.publisher(for: .keyfitDemoAdjust)) { note in
+            if let letter = note.userInfo?["select"] as? String {
+                selectedLetter = letter
+                return
+            }
+            guard let letter = note.userInfo?["letter"] as? String,
+                  let dx = note.userInfo?["dx"] as? Double,
+                  let dy = note.userInfo?["dy"] as? Double else { return }
+            let begin = note.userInfo?["begin"] as? Bool ?? false
+            if begin {
+                vm.pushUndoSnapshot()
+                dragStartAdaptation = vm.activeProfile.adaptation(for: letter)
+                draggingLetter = letter
+            }
+            guard let base = dragStartAdaptation else { return }
+            var updated = base
+            updated.offsetX = base.offsetX + dx
+            updated.offsetY = base.offsetY + dy
+            var profile = vm.activeProfile
+            profile.setAdaptation(updated, for: letter)
+            vm.activeProfile = profile
+            if abs(dx) > 0.001 || abs(dy) > 0.001 {
+                draggingLetter = letter
+            }
+        }
     }
 
     private var interactiveKeyboardPreview: some View {

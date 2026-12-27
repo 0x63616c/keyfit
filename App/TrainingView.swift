@@ -17,6 +17,7 @@ struct TrainingView: View {
     @State private var showHelp: Bool = false
     @State private var morphProgress: Double = 0.0
     @State private var trainedPreviewProfile: KeyboardProfile?
+    @State private var demoFrameSize: CGSize = .zero
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,6 +53,10 @@ struct TrainingView: View {
             }
         }
         .background(colorScheme == .dark ? Color.black : Color.white)
+        .onAppear {
+            NotificationCenter.default.post(name: .keyfitDemoReady, object: "training")
+            DemoPlayback.ready.insert("training")
+        }
         .alert("Keyboard training", isPresented: $showHelp) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -173,6 +178,25 @@ struct TrainingView: View {
                 .padding(.horizontal, 8)
                 .accessibilityElement(children: .ignore)
                 .accessibilityIdentifier("blindTapFrame")
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { demoFrameSize = proxy.size }
+                            .onChange(of: proxy.size) { _, size in demoFrameSize = size }
+                    }
+                )
+                .onReceive(NotificationCenter.default.publisher(for: .keyfitDemoTrainingTap)) { note in
+                    guard let letter = note.userInfo?["letter"] as? String else { return }
+                    let index = note.userInfo?["index"] as? Int ?? 0
+                    let size = demoFrameSize
+                    guard size.width > 1, size.height > 1 else { return }
+                    let center = demoStandardCenter(letter)
+                    let offset = demoFingerOffset(letter: letter, index: index)
+                    let nx = min(0.96, max(0.04, center.x + offset.x))
+                    let ny = min(0.94, max(0.06, center.y + offset.y))
+                    let point = CGPoint(x: nx * size.width, y: ny * size.height)
+                    handleBlindTap(point: point, normalized: Point2D(x: nx, y: ny))
+                }
 
                 // Decorative standard bottom row matching keyboard proportions
                 HStack(spacing: 6) {
@@ -449,4 +473,31 @@ private struct MorphKeyboardPreview: View {
             Text(key.label).font(.system(size: 15, weight: .regular))
         }
     }
+}
+
+
+private func demoStandardCenter(_ letter: String) -> (x: Double, y: Double) {
+    let row0 = Array("qwertyuiop").map(String.init)
+    let row1 = Array("asdfghjkl").map(String.init)
+    let row2 = Array("zxcvbnm").map(String.init)
+    if let idx = row0.firstIndex(of: letter) {
+        return ((Double(idx) + 0.5) / 10.0, 1.0 / 6.0)
+    }
+    if let idx = row1.firstIndex(of: letter) {
+        let inset = 0.05
+        let span = 1.0 - 2.0 * inset
+        return (inset + ((Double(idx) + 0.5) / 9.0) * span, 0.5)
+    }
+    if let idx = row2.firstIndex(of: letter) {
+        return (0.135 + ((Double(idx) + 0.5) / 7.0) * (0.865 - 0.135), 5.0 / 6.0)
+    }
+    return (0.5, 0.5)
+}
+
+private func demoFingerOffset(letter: String, index: Int) -> (x: Double, y: Double) {
+    let left = Set(Array("qwertasdfgzxcv").map(String.init))
+    let side = left.contains(letter) ? -1.0 : 1.0
+    let jitterX = sin(Double(index) * 1.7) * 0.012
+    let jitterY = cos(Double(index) * 1.3) * 0.010
+    return (side * 0.028 + jitterX, 0.022 + jitterY)
 }

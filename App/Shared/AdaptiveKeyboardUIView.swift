@@ -71,6 +71,49 @@ public final class AdaptiveKeyboardUIView: UIView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.setNeedsDisplay()
         }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleDemoKey(_:)),
+            name: Notification.Name("keyfit.demo.key"),
+            object: nil
+        )
+    }
+
+    @objc private func handleDemoKey(_ note: Notification) {
+        guard window != nil, let token = note.object as? String else { return }
+        let key: ComputedKey?
+        switch token {
+        case "shift":
+            key = computedKeys.first { $0.kind == .shift }
+        case "backspace":
+            key = computedKeys.first { $0.kind == .backspace }
+        case "space":
+            key = computedKeys.first { $0.kind == .space }
+        case "mode":
+            key = computedKeys.first { $0.kind == .modeNumbers || ($0.kind == .modeLetters && layerMode == .letters) }
+        case "symbols":
+            key = computedKeys.first { $0.kind == .modeSymbols }
+        case "letters":
+            key = computedKeys.first { $0.kind == .modeLetters }
+        default:
+            key = computedKeys.first {
+                if case .character(let ch) = $0.kind { return ch.lowercased() == token.lowercased() }
+                return $0.label.lowercased() == token.lowercased()
+            }
+        }
+        guard let key else { return }
+        pressedKeyIDs.insert(key.id)
+        setNeedsDisplay()
+        let loc = CGPoint(x: key.labelCenter.x, y: key.labelCenter.y)
+        if key.kind == .backspace {
+            handleBackspaceTrigger()
+        } else {
+            handleKeyDown(key, at: loc)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
+            self?.pressedKeyIDs.remove(key.id)
+            self?.setNeedsDisplay()
+        }
     }
 
     @available(*, unavailable)
@@ -85,6 +128,9 @@ public final class AdaptiveKeyboardUIView: UIView {
     public override func layoutSubviews() {
         super.layoutSubviews()
         recomputeKeys()
+        if window != nil {
+            NotificationCenter.default.post(name: Notification.Name("keyfit.demo.ready"), object: "keyboard")
+        }
     }
 
     public func recomputeKeys() {

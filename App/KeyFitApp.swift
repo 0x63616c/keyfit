@@ -134,6 +134,7 @@ struct KeyFitApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(vm)
+                .onAppear { DemoPlayback.startIfNeeded() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         vm.reloadFromStore()
@@ -167,5 +168,10 @@ struct RootTabView: View {
                 .tag(2)
         }
         .tint(.primary)
+        .onReceive(NotificationCenter.default.publisher(for: .keyfitDemoTab)) { note in
+            if let tab = note.object as? Int {
+                selectedTab = tab
+            }
+        }
     }
 }
